@@ -1,0 +1,454 @@
+/// bgraph — call graph of Blood source files: scans `fn` definitions and call sites,
+/// renders Mermaid, Graphviz DOT, JSON or a standalone HTML page with an inline SVG graph.
+/// Zero dependencies (std only).
+namespace bgraph
+
+const VERSION: str = "0.1.0"
+
+const USAGE: str = """
+bgraph — call graph of Blood source files (zero dependencies)
+
+Usage:
+  bgraph PATH... [--format mermaid|dot|json|html] [-o FILE]
+  bgraph help | --version
+
+PATH may be a .blood file or a directory (walked recursively, skipping target/, .git/, .blood/, docs/).
+Formats: mermaid (default), dot, json, html (standalone page with an inline SVG graph).
+"""
+
+@derive(std.Eq)
+pub struct Fail {
+    pub message: str,
+}
+
+pub fn fail_msg(m: str) -> Fail {
+    Fail { message: m.clone() }
+}
+
+pub struct Graph {
+    pub nodes: Vec<str>,
+    pub edges: Vec<(str, str)>,
+}
+
+fn is_keyword(id: str) -> bool {
+    let words: Vec<str> = ["if".clone(), "while".clone(), "for".clone(), "match".clone(), "fn".clone(), "return".clone(), "let".clone(), "else".clone(), "struct".clone(), "enum".clone(), "trait".clone(), "impl".clone(), "test".clone(), "const".clone(), "pub".clone(), "priv".clone(), "use".clone(), "in".clone(), "is".clone(), "fail".clone(), "needs".clone(), "fails".clone(), "requires".clone(), "assert".clone(), "mut".clone(), "move".clone(), "defer".clone(), "loop".clone(), "break".clone(), "continue".clone(), "and".clone(), "or".clone(), "not".clone(), "true".clone(), "false".clone(), "provide".clone(), "clone".clone(), "to_vec".clone(), "len".clone(), "push".clone(), "is_empty".clone(), "to_u64".clone(), "to_i64".clone(), "to_u8".clone(), "to_i32".clone(), "show".clone(), "eq".clone(), "new".clone()].to_vec()
+    for w in words {
+        if w == id {
+            return true
+        }
+    }
+    false
+}
+
+fn is_ident_start(b: u8) -> bool {
+    (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || b == 95u8
+}
+
+fn is_ident_char(b: u8) -> bool {
+    is_ident_start(b) || (b >= 48u8 && b <= 57u8)
+}
+
+/// `fn name(` -> Some(name); also accepts `pub fn`, `priv fn` and method names (`Foo.bar`).
+fn def_name(line: str) -> Option<str> {
+    let t: str = std.text.trim_start(line.clone())
+    let rest: str = if std.text.starts_with(t.clone(), "pub fn ") {
+        t[7..t.len()].clone()
+    } else if std.text.starts_with(t.clone(), "priv fn ") {
+        t[8..t.len()].clone()
+    } else if std.text.starts_with(t.clone(), "fn ") {
+        t[3..t.len()].clone()
+    } else {
+        return .None
+    }
+    let bytes: [u8] = rest
+    let i: u64 = 0u64
+    while i < bytes.len() {
+        let b: u8 = bytes[i]
+        if is_ident_char(b) || b == 46u8 {
+            i += 1u64
+        } else {
+            break
+        }
+    }
+    if i == 0u64 {
+        return .None
+    }
+    .Some(rest[0..i].clone())
+}
+
+/// All identifier(`(`) call names on a line, skipping keywords and the definition itself.
+fn line_calls(line: str, skip: str) -> Vec<str> {
+    let out = Vec.new<str>()
+    let bytes: [u8] = line
+    let i: u64 = 0u64
+    while i < bytes.len() {
+        let b: u8 = bytes[i]
+        if is_ident_start(b) && (i == 0u64 || !is_ident_char(bytes[i - 1u64])) {
+            let start: u64 = i
+            let j: u64 = i
+            while j < bytes.len() && is_ident_char(bytes[j]) {
+                j += 1u64
+            }
+            let end: u64 = j
+            if end < bytes.len() && bytes[end] == 40u8 {
+                let id: str = line[start..end].clone()
+                if !is_keyword(id.clone()) && id != skip {
+                    out.push(id)
+                }
+            }
+            i = j
+        } else {
+            i += 1u64
+        }
+    }
+    out
+}
+
+/// Scan one source text: definitions and (caller -> callee) pairs.
+pub fn scan_text(text: str, mut defs: Vec<str>, mut calls: Vec<(str, str)>) {
+    let current: str = ""
+    let lines: Vec<str> = std.text.split(text.clone(), "\n")
+    for line in lines {
+        match def_name(line.clone()) {
+            .Some(name) => {
+                current = name.clone()
+                defs.push(name)
+            }
+            .None => {
+                if !current.is_empty() {
+                    let lc: Vec<str> = line_calls(line.clone(), current.clone())
+                    for callee in lc {
+                        calls.push((current.clone(), callee.clone()))
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn has_str(list: Vec<str>, want: str) -> bool {
+    for x in list {
+        if x == want {
+            return true
+        }
+    }
+    false
+}
+
+/// Build the deduplicated graph: nodes are defined functions, edges only between defined functions.
+pub fn build_graph(defs: Vec<str>, calls: Vec<(str, str)>) -> Graph {
+    let nodes = Vec.new<str>()
+    for d in defs {
+        if !has_str(nodes.clone(), d.clone()) {
+            nodes.push(d.clone())
+        }
+    }
+    nodes.sort()
+    let edges = Vec.new<(str, str)>()
+    for c in calls {
+        let from: str = c.0.clone()
+        let to: str = c.1.clone()
+        if from != to && has_str(nodes.clone(), from.clone()) && has_str(nodes.clone(), to.clone()) {
+            let dup: bool = false
+            for e in edges.clone() {
+                if e.0 == from && e.1 == to {
+                    dup = true
+                }
+            }
+            if !dup {
+                edges.push((from, to))
+            }
+        }
+    }
+    Graph { nodes: nodes, edges: edges }
+}
+
+fn node_index(nodes: Vec<str>, name: str) -> u64 {
+    let i: u64 = 0u64
+    while i < nodes.len() {
+        if nodes[i] == name {
+            return i
+        }
+        i += 1u64
+    }
+    0u64
+}
+
+fn esc(s: str) -> str {
+    let t: str = std.text.replace(s.clone(), "&", "&amp;")
+    t = std.text.replace(t, "<", "&lt;")
+    t = std.text.replace(t, ">", "&gt;")
+    t = std.text.replace(t, "\"", "&quot;")
+    std.text.replace(t, "'", "&#39;")
+}
+
+pub fn render_mermaid(g: Graph) -> str {
+    let out = "graph TD\n"
+    let i: u64 = 0u64
+    while i < g.nodes.len() {
+        out.push("  n${i}[\"${g.nodes[i]}\"]\n")
+        i += 1u64
+    }
+    for e in g.edges {
+        let a: u64 = node_index(g.nodes.clone(), e.0.clone())
+        let b: u64 = node_index(g.nodes.clone(), e.1.clone())
+        out.push("  n${a} --> n${b}\n")
+    }
+    out
+}
+
+pub fn render_dot(g: Graph) -> str {
+    let out = "digraph bgraph {\n  node [shape=box, fontname=\"monospace\"];\n"
+    for e in g.edges {
+        out.push("  \"${e.0}\" -> \"${e.1}\";\n")
+    }
+    out.push("}\n")
+    out
+}
+
+pub fn render_json(g: Graph) -> str {
+    let out = "{\"nodes\":["
+    let i: u64 = 0u64
+    while i < g.nodes.len() {
+        if i > 0u64 {
+            out.push(",")
+        }
+        out.push(std.json.encode(g.nodes[i].clone()))
+        i += 1u64
+    }
+    out.push("],\"edges\":[")
+    let first: bool = true
+    for e in g.edges {
+        if !first {
+            out.push(",")
+        }
+        first = false
+        out.push("{\"from\":${std.json.encode(e.0.clone())},\"to\":${std.json.encode(e.1.clone())}}")
+    }
+    out.push("]}\n")
+    out
+}
+
+// unit circle at 16 angles (x1000)
+const COS16: [i64; 16] = [1000i64, 924i64, 707i64, 383i64, 0i64, -383i64, -707i64, -924i64, -1000i64, -924i64, -707i64, -383i64, 0i64, 383i64, 707i64, 924i64]
+const SIN16: [i64; 16] = [0i64, 383i64, 707i64, 924i64, 1000i64, 924i64, 707i64, 383i64, 0i64, -383i64, -707i64, -924i64, -1000i64, -924i64, -707i64, -383i64]
+
+fn ring_point(idx: u64, cx: u64, cy: u64, r: u64) -> (u64, u64) {
+    let x_i: i64 = cx.to_i64() + COS16[idx] * r.to_i64() / 1000i64
+    let y_i: i64 = cy.to_i64() + SIN16[idx] * r.to_i64() / 1000i64
+    let x: u64 = if x_i < 0i64 { 0u64 } else { x_i.to_u64() }
+    let y: u64 = if y_i < 0i64 { 0u64 } else { y_i.to_u64() }
+    (x, y)
+}
+
+fn angle_of(i: u64, n: u64) -> u64 {
+    let denom: u64 = if n > 0u64 { n } else { 1u64 }
+    (i * 16u64 / denom) % 16u64
+}
+
+/// Standalone HTML page: dark palette, inline SVG with nodes on a circle and edges as lines.
+pub fn render_html(g: Graph) -> str {
+    let w: u64 = 980u64
+    let h: u64 = 720u64
+    let cx: u64 = 490u64
+    let cy: u64 = 360u64
+    let r: u64 = 250u64
+    let n: u64 = g.nodes.len()
+    let out = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>bgraph — ${n} functions</title>\n<style>body{margin:0;background:#070b10;color:#e8f1f2;font:14px ui-monospace,Menlo,Consolas,monospace}.wrap{max-width:1040px;margin:0 auto;padding:24px}h1{font-size:20px;margin:0 0 8px}p{color:#7d92a3;margin:0 0 16px}svg{width:100%;height:auto;border:1px solid #1c2a38;border-radius:14px;background:#0b1520}table{width:100%;border-collapse:collapse;margin-top:18px;font-size:12.5px}td{border-bottom:1px solid #1c2a38;padding:4px 6px;color:#c3cedd}td:first-child{color:#46f2a0}</style></head><body><div class=\"wrap\">\n"
+    out.push("<h1>bgraph</h1><p>${n} functions · ${g.edges.len()} calls</p>\n")
+    out.push("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ${w} ${h}\" role=\"img\" aria-label=\"call graph\">\n")
+    for e in g.edges {
+        let a: u64 = node_index(g.nodes.clone(), e.0.clone())
+        let b: u64 = node_index(g.nodes.clone(), e.1.clone())
+        let (x1, y1) = ring_point(angle_of(a, n), cx, cy, r)
+        let (x2, y2) = ring_point(angle_of(b, n), cx, cy, r)
+        out.push("<line x1=\"${x1}\" y1=\"${y1}\" x2=\"${x2}\" y2=\"${y2}\" stroke=\"#1c4a5a\" stroke-width=\"1.2\" opacity=\"0.8\"/>\n")
+    }
+    let i: u64 = 0u64
+    while i < n {
+        let (x, y) = ring_point(angle_of(i, n), cx, cy, r)
+        out.push("<circle cx=\"${x}\" cy=\"${y}\" r=\"6\" fill=\"#46f2a0\"/>\n")
+        out.push("<text x=\"${x + 9u64}\" y=\"${y + 4u64}\" font-family=\"monospace\" font-size=\"11\" fill=\"#e8f1f2\">${esc(g.nodes[i].clone())}</text>\n")
+        i += 1u64
+    }
+    out.push("</svg>\n<table>\n")
+    for e in g.edges {
+        out.push("<tr><td>${esc(e.0.clone())}</td><td>→ ${esc(e.1.clone())}</td></tr>\n")
+    }
+    out.push("</table>\n</div></body></html>\n")
+    out
+}
+
+fn walk(path: str, mut out: Vec<str>) needs { std.sys.Fs } {
+    let listed: Result<Vec<std.sys.DirEntry>, Fail> = try {
+        .Ok(std.sys.Fs.list(path.clone())?)
+    } catch {
+        std.sys.IoError { .. } => .Err(fail_msg("not a directory")),
+    }
+    match listed {
+        .Ok(entries) => {
+            for e in entries {
+                let skip: bool = e.name == "target" || e.name == ".git" || e.name == ".blood" || e.name == "docs"
+                if !skip {
+                    let child: str = std.path.join(path.clone(), e.name.clone())
+                    if e.kind is std.sys.FileKind.Dir {
+                        walk(child.clone(), mut out)
+                    } else if std.text.ends_with(e.name, ".blood") {
+                        out.push(child)
+                    }
+                }
+            }
+        }
+        .Err(_) => if std.text.ends_with(path, ".blood") {
+            out.push(path.clone())
+        },
+    }
+}
+
+fn emit(text: str) -> u8 needs { std.sys.Stdio } {
+    if text.is_empty() {
+        return 0u8
+    }
+    try {
+        std.sys.Stdio.write_out(text)?
+        0u8
+    } catch {
+        std.sys.IoError { .. } => 1u8,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.os.Libc } {
+        let args: Vec<str> = std.os.args()
+        let format: str = "mermaid"
+        let out_file: str = ""
+        let paths = Vec.new<str>()
+        let i: u64 = 0u64
+        while i < args.len() {
+            let a: str = args[i].clone()
+            if a == "help" || a == "--help" || a == "-h" {
+                return emit(USAGE)
+            }
+            if a == "--version" || a == "-V" {
+                return emit("bgraph ${VERSION}\n")
+            }
+            if a == "--format" {
+                if i + 1 >= args.len() {
+                    std.sys.Stdio.eprintln("bgraph: --format needs a value")
+                    return 2u8
+                }
+                format = args[i + 1].clone()
+                i += 2
+            } else if a == "-o" {
+                if i + 1 >= args.len() {
+                    std.sys.Stdio.eprintln("bgraph: -o needs a file path")
+                    return 2u8
+                }
+                out_file = args[i + 1].clone()
+                i += 2
+            } else {
+                paths.push(a)
+                i += 1u64
+            }
+        }
+        if paths.len() == 0u64 {
+            std.sys.Stdio.eprintln(USAGE)
+            return 2u8
+        }
+        let files = Vec.new<str>()
+        for p in paths {
+            walk(p, mut files)
+        }
+        if files.len() == 0u64 {
+            std.sys.Stdio.eprintln("bgraph: no .blood files found")
+            return 1u8
+        }
+        let defs = Vec.new<str>()
+        let calls = Vec.new<(str, str)>()
+        for f in files {
+            let text: str = std.sys.Fs.read_text(f.clone()) ?? ""
+            scan_text(text, mut defs, mut calls)
+        }
+        let g: Graph = build_graph(defs, calls)
+        let rendered: str = if format == "dot" {
+            render_dot(g.clone())
+        } else if format == "json" {
+            render_json(g.clone())
+        } else if format == "html" {
+            render_html(g.clone())
+        } else {
+            render_mermaid(g.clone())
+        }
+        if out_file.is_empty() {
+            return emit(rendered)
+        }
+        let bytes: [u8] = rendered
+        let wr: Result<(), Fail> = try {
+            std.sys.Fs.write_atomic(out_file.clone(), bytes)?
+            .Ok(())
+        } catch {
+            std.sys.IoError { .. } => .Err(fail_msg("cannot write ${out_file}")),
+        }
+        match wr {
+            .Ok(_) => emit("wrote ${out_file} (${rendered.len()} bytes, ${g.nodes.len()} nodes, ${g.edges.len()} edges)\n"),
+            .Err(e) => {
+                std.sys.Stdio.eprintln("bgraph: ${e.message}")
+                1u8
+            }
+        }
+    }
+}
+
+test "def_name reads pub, priv, plain and method definitions" {
+    assert def_name("pub fn render_index(digests: Vec<Digest>, repo: str) -> str {".clone()) == .Some("render_index")
+    assert def_name("priv fn helper(x: u64) -> u64 {".clone()) == .Some("helper")
+    assert def_name("fn main() -> u8 {".clone()) == .Some("main")
+    assert def_name("    pub fn Value.get(v: Value, key: str) -> Option<Value> {".clone()) == .Some("Value.get")
+    assert def_name("let x = 1".clone()) == .None
+    assert def_name("  // fn not_a_def()".clone()) == .None
+}
+
+test "line_calls finds calls and skips keywords" {
+    let c: Vec<str> = line_calls("    let r = decode_args(call)".clone(), "".clone())
+    assert c.len() == 1u64
+    assert c[0] == "decode_args"
+    let k: Vec<str> = line_calls("    if x > 0u64 { y = foo(bar(1)) }".clone(), "".clone())
+    assert k.len() == 2u64
+    assert k[0] == "foo"
+    assert k[1] == "bar"
+    let skip: Vec<str> = line_calls("    foo(1)".clone(), "foo".clone())
+    assert skip.len() == 0u64
+}
+
+test "scan_text + build_graph keep only defined functions and dedupe edges" {
+    let text = "namespace demo\n\npub fn alpha() -> u64 {\n    beta(1) + beta(2)\n}\n\nfn beta(x: u64) -> u64 {\n    gamma(x)\n}\n\nfn gamma(x: u64) -> u64 {\n    x\n}\n"
+    let defs = Vec.new<str>()
+    let calls = Vec.new<(str, str)>()
+    scan_text(text, mut defs, mut calls)
+    let g: Graph = build_graph(defs, calls)
+    assert g.nodes.len() == 3u64
+    assert g.nodes[0] == "alpha"
+    assert g.nodes[1] == "beta"
+    assert g.nodes[2] == "gamma"
+    assert g.edges.len() == 2u64
+    assert g.edges[0] == ("alpha".clone(), "beta".clone())
+    assert g.edges[1] == ("beta".clone(), "gamma".clone())
+}
+
+test "renderers emit mermaid, dot, json and html" {
+    let g = Graph {
+        nodes: ["a".clone(), "b".clone()].to_vec(),
+        edges: [("a".clone(), "b".clone())].to_vec(),
+    }
+    let m: str = render_mermaid(g.clone())
+    assert m == "graph TD\n  n0[\"a\"]\n  n1[\"b\"]\n  n0 --> n1\n"
+    let d: str = render_dot(g.clone())
+    assert std.text.contains(d.clone(), "\"a\" -> \"b\";")
+    let j: str = render_json(g.clone())
+    assert std.text.contains(j.clone(), "\"nodes\":[\"a\",\"b\"]")
+    assert std.text.contains(j.clone(), "{\"from\":\"a\",\"to\":\"b\"}")
+    let h: str = render_html(g.clone())
+    assert std.text.starts_with(h.clone(), "<!doctype html>")
+    assert std.text.contains(h.clone(), "<circle cx=")
+    assert std.text.contains(h.clone(), "→ b")
+}
