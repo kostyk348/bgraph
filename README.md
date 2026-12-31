@@ -1,3 +1,11 @@
+<p align="center"><img src="docs/icon.svg" width="88" height="88" alt="bgraph icon"></p>
+
+<p align="center"><img src="docs/banner.svg" alt="bgraph" width="100%"></p>
+
+<p align="center"><img src="docs/badge-blood.svg" alt="Blood 0.0.28"> <img src="docs/badge-version.svg" alt="version 0.1.0"> <img src="docs/badge-license.svg" alt="MITPA-1.3"> <img src="docs/badge-deps.svg" alt="std only"> <img src="docs/badge-tests.svg" alt="tests green"></p>
+
+<p align="center"><img src="docs/deck.svg" alt="bgraph deck" width="100%"></p>
+
 # bgraph
 
 **Call graph of Blood source files: scans `fn` definitions and call sites, renders Mermaid, Graphviz DOT, JSON or a standalone HTML page with an inline SVG graph — zero dependencies.**
