@@ -18,7 +18,7 @@
 <rect x="0" y="0" width="1280" height="36" fill="#9d7bff" opacity="0.06" class="scan" style="animation:scan 7s linear infinite"/>
 <rect x="0" y="0" width="8" height="320" fill="#9d7bff"/>
 <rect x="8" y="300" width="1272" height="2" fill="url(#fade)"/>
-<g transform="translate(1060 76) scale(2.6)"><g fill="none" stroke="#9d7bff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 46 L30 20 M30 20 L50 30 M50 30 L44 52 M30 20 L14 46"/><circle cx="14" cy="46" r="5" fill="#9d7bff" stroke="none"/><circle cx="30" cy="20" r="5" fill="#46f2a0" stroke="none"/><circle cx="50" cy="30" r="5" fill="#ffb347" stroke="none"/><circle cx="44" cy="52" r="5" fill="#5fd7ff" stroke="none"/></g></g>
+<g transform="translate(1060 76) scale(2.6)"><g fill="none" stroke="#9d7bff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 46 L30 20 M30 20 L50 30 M50 30 L44 52 M30 20 L14 46 M14 46 L44 52" stroke-dasharray="3 3" opacity="0.6"/><circle cx="14" cy="46" r="6" fill="#070b10"/><circle cx="30" cy="20" r="6" fill="#070b10"/><circle cx="50" cy="30" r="6" fill="#070b10"/><circle cx="44" cy="52" r="6" fill="#070b10"/><circle cx="14" cy="46" r="3.5" fill="#9d7bff" stroke="none"/><circle cx="30" cy="20" r="3.5" fill="#46f2a0" stroke="none"/><circle cx="50" cy="30" r="3.5" fill="#ffb347" stroke="none"/><circle cx="44" cy="52" r="3.5" fill="#5fd7ff" stroke="none"/><circle cx="32" cy="34" r="14" stroke-dasharray="2 4" opacity="0.4"/></g></g>
 <rect width="1280" height="320" filter="url(#noise)" opacity="0.035"/>
 <text x="64" y="72" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" letter-spacing="3" fill="#7d92a3">BLOOD · ZERO DEPS · AGENT TOOLBOX</text>
 <text x="64" y="156" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="58" font-weight="700" fill="#e8f1f2">bgraph</text>
@@ -32,6 +32,6 @@
 <text x="242" y="256" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#9d7bff">visualization</text>
 <rect x="377" y="236" width="53" height="30" rx="15" fill="#0d141c" stroke="#9d7bff" stroke-width="1.5"/>
 <text x="391" y="256" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="14" fill="#9d7bff">cli</text>
-<text x="1216" y="292" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#7d92a3">v0.3.0</text>
+<text x="1216" y="292" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12" fill="#7d92a3">v0.4.0</text>
 </g>
 </svg>
