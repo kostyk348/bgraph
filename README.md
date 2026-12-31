@@ -10,6 +10,12 @@
 
 `bgraph` is a single native binary (Blood 0.0.28, `std` only). Point it at a `.blood` file or a directory (walked recursively, skipping `target/`, `.git/`, `.blood/`, `docs/`) and it lists every function and who calls whom.
 
+## Demo
+
+<p align="center"><img src="docs/demo.svg" alt="bgraph terminal demo" width="100%"></p>
+
+<p align="center"><img src="docs/flow.svg" alt="bgraph pipeline" width="100%"></p>
+
 ## Build and run
 
 ```sh
